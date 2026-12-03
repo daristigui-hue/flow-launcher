@@ -17,6 +17,7 @@
 8. ~~Pausa con Shizuku (`pm suspend`)~~ — descartado 24-nov (Kuoz).
 
 ## Hecho
+- v0.21.1: la ola A–Z es más compacta (17 dp entre letras) y, mientras el dedo está en ella, la lista muestra solo las apps de la letra tocada; al soltar vuelve la lista completa parada en esa letra. **Sin probar en el teléfono.**
 - v0.21: al crear una carpeta, después del nombre sale la lista completa para marcar qué apps lleva (○ / ✓, botón CREAR). Pantalla de widgets a la izquierda del inicio (deslizar → desde el inicio; deslizar ← o «atrás» regresa): «+ WIDGET» abre un selector con los widgets instalados, ✕ quita uno. Cada carpeta tiene su propia pantalla de widgets (deslizar → estando en la carpeta, o Opciones › CARPETAS › carpeta › WIDGETS). **Sin probar en el teléfono.**
 - v0.20.4: mantener presionada una app → «ⓘ INFO DE LA APP» abre la info de Android (desinstalar, permisos). Pedido de Kuoz 24-nov para su hermana. **Sin probar en el teléfono.**
 - v0.20.3: el ícono lleva una F (de Flow) en lugar de la P de cuando la app se llamaba distinto.

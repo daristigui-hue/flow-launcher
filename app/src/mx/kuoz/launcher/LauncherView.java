@@ -135,6 +135,7 @@ final class LauncherView extends View {
     private static final int MAX_CARPETAS_OLA = 12;
     private final Resorte[] olaEscala = new Resorte[28 + MAX_CARPETAS_OLA], olaX = new Resorte[28 + MAX_CARPETAS_OLA];
     private boolean olaActiva;
+    private char filtroLetra;   // mientras el dedo está en la ola: solo las apps de esa letra (0 = todas)
     private int letraAct = -1;
     private float dedoY;
     private final Resorte burbuja = new Resorte(420, .4f), letraFondo = new Resorte(300, .45f);
@@ -553,7 +554,7 @@ final class LauncherView extends View {
             Carpeta c = carpeta(nuevo.substring(CARPETA.length()));
             if (c != null) visibles.addAll(appsDe(c));
         }
-        else if (!BUSCA.equals(nuevo)) visibles.addAll(tira());
+        else if (!BUSCA.equals(nuevo)) { for (AppEntry a : tira()) if (filtroLetra == 0 || a.letra == filtroLetra) visibles.add(a); }
         duracionEntrada = 550f;
         scrollVel = 0; scrollMeta = Float.NaN;
         if (!enLetras()) scroll = 0;
@@ -1182,7 +1183,7 @@ final class LauncherView extends View {
 
     // Columna compacta y recta a media pantalla, como Niagara: toda cabe bajo el pulgar.
     // (v0.5 la estiró a toda la altura en arco: con la A arriba y la Z abajo no se alcanzaba.)
-    private static final float PASO_OLA = 19f;   // dp entre letras
+    private static final float PASO_OLA = 17f;   // dp entre letras
 
     private float pasoOla() { return PASO_OLA * d; }
 
@@ -1194,7 +1195,7 @@ final class LauncherView extends View {
     private float yRel(int i) {
         int nl = letras.length();
         if (i < nl) return i * pasoOla();
-        return (nl - 1) * pasoOla() + 24 * d + (i - nl) * 28 * d;
+        return (nl - 1) * pasoOla() + 22 * d + (i - nl) * 26 * d;
     }
 
     private float altoOla() { return yRel(totalOla() - 1); }
@@ -1855,12 +1856,12 @@ final class LauncherView extends View {
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             burbuja.pos = .3f; burbuja.vel = 0; burbuja.objetivo = 1;
             if (mejor >= letras.length()) {
+                filtroLetra = 0;
                 pinta(CARPETA + carpetas.get(mejor - letras.length()).id, true);
             } else {
                 char l = letras.charAt(mejor);
-                if (l == FAVS_LETRA) { if (!FAV.equals(modo)) pinta(FAV, true); }
-                else if (enLetras()) { modo = String.valueOf(l); irALetra(l, true); }   // misma tira: solo se desliza
-                else pinta(String.valueOf(l), true);   // solo hay letras con apps
+                if (l == FAVS_LETRA) { filtroLetra = 0; if (!FAV.equals(modo)) pinta(FAV, true); }
+                else { filtroLetra = l; pinta(String.valueOf(l), true); }   // solo las apps de esa letra, como Niagara
             }
         }
         invalidate();
@@ -1868,6 +1869,11 @@ final class LauncherView extends View {
 
     private void olaSuelta() {
         olaActiva = false;
+        if (filtroLetra != 0) {
+            // Al soltar vuelve la lista completa, parada en la letra elegida
+            filtroLetra = 0;
+            if (enLetras()) pinta(modo, false);
+        }
         burbuja.objetivo = 0;
         for (int i = 0; i < totalOla(); i++) { olaEscala[i].objetivo = 1; olaX[i].objetivo = 0; }
         ui.postDelayed(() -> { if (!olaActiva) { letraAct = -1; invalidate(); } }, 300);
