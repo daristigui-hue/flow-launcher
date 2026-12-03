@@ -488,7 +488,45 @@ final class LauncherView extends View {
     private float colchon;       // desplazamiento extra para que el grupo de la letra no se corra al soltar la ola
     private boolean colchonPend;
 
-    private float scrollBase() { return Math.max(0, visibles.size() * filaAlto - (listaAbajo() - listaArriba)); }
+    // Cabeceras de letra en la tira (como Niagara): cada grupo lleva su letra arriba y un respiro entre grupos
+    private int[] grp = new int[0];
+    private int nGrp;
+
+    private float sep() { return enLetras() ? .6f * filaAlto : 0; }
+
+    private void calcGrupos() {
+        int n = visibles.size();
+        if (grp.length != n) grp = new int[n];
+        nGrp = 0;
+        char ult = 0;
+        for (int i = 0; i < n; i++) {
+            char l = visibles.get(i).letra;
+            if (i == 0 || l != ult) nGrp++;
+            grp[i] = nGrp - 1;
+            ult = l;
+        }
+    }
+
+    private boolean primeroDelGrupo(int i) { return i == 0 || (i < grp.length && grp[i] != grp[i - 1]); }
+
+    /** Tope del renglón i respecto a listaArriba, contando las cabeceras de letra. */
+    private float topFila(int i) {
+        if (!enLetras()) return i * filaAlto;
+        int g = i >= 0 && i < grp.length ? grp[i] : nGrp - 1;
+        return i * filaAlto + (g + 1) * sep();
+    }
+
+    /** Renglón bajo esa altura (relativa a listaArriba, ya con el scroll); -1 si cae en una cabecera o fuera. */
+    private int indiceEnY(float yRel) {
+        for (int i = 0; i < visibles.size(); i++) {
+            float top = topFila(i);
+            if (yRel < top) return -1;
+            if (yRel < top + filaAlto) return i;
+        }
+        return -1;
+    }
+
+    private float scrollBase() { return Math.max(0, visibles.size() * filaAlto + (enLetras() ? nGrp * sep() : 0) - (listaAbajo() - listaArriba)); }
 
     private float scrollMax() { return scrollBase() + colchon; }
 
@@ -498,16 +536,20 @@ final class LauncherView extends View {
     }
 
     /** Primer renglón (en todo o en parte) a la vista. */
-    private int primeraVisible() { return Math.max(0, (int) Math.floor(desp() / filaAlto)); }
+    private int primeraVisible() {
+        if (!enLetras()) return Math.max(0, (int) Math.floor(desp() / filaAlto));
+        for (int i = 0; i < visibles.size(); i++) if (topFila(i) + filaAlto > desp()) return i;
+        return Math.max(0, visibles.size() - 1);
+    }
 
     /** Lleva la tira a donde empieza la letra; {@code suave} = se desliza, si no salta. */
     private void irALetra(char l, boolean suave) {
         int i = indiceLetra(l);
-        float meta = Math.min(scrollMax(), i * filaAlto);
+        float meta = Math.min(scrollMax(), topFila(i) - sep());
         scrollVel = 0;
         if (suave) scrollMeta = meta; else { scroll = meta; scrollMeta = Float.NaN; }
         sel = i;
-        cursorY.fija(listaArriba + i * filaAlto + filaAlto / 2f);
+        cursorY.fija(listaArriba + topFila(i) + filaAlto / 2f);
         invalidate();
     }
 
@@ -576,7 +618,7 @@ final class LauncherView extends View {
             if (colchonPend) {
                 // Al soltar la ola: las apps de la letra se quedan EXACTAMENTE donde se veían; aunque sea
                 // una letra del final, la lista deja espacio para no jalarlas hacia abajo
-                colchon = Math.max(0, indiceLetra(nuevo.charAt(0)) * filaAlto - scrollBase());
+                colchon = Math.max(0, topFila(indiceLetra(nuevo.charAt(0))) - sep() - scrollBase());
                 colchonPend = false;
             }
             irALetra(nuevo.charAt(0), false);
@@ -591,6 +633,7 @@ final class LauncherView extends View {
     }
 
     private void geometria() {
+        calcGrupos();
         float h = getHeight();
         float arriba = BUSCA.equals(modo) ? insetArriba + 40 * d + 64 * d + 26 * d : insetArriba + 20 * d + 170 * d;
         float abajo = h - insetAbajo - 60 * d;
@@ -611,7 +654,10 @@ final class LauncherView extends View {
         float abajo = listaAbajo();
         if (enLetras()) {
             // En la tira: hasta el último renglón que asoma por abajo
-            return Math.min(visibles.size(), (int) Math.ceil((abajo - listaArriba + scroll) / filaAlto));
+            float limite = abajo - listaArriba + scroll;
+            int k = 0;
+            while (k < visibles.size() && topFila(k) < limite) k++;
+            return k;
         }
         return Math.min(visibles.size(), (int) ((abajo - listaArriba) / filaAlto));
     }
@@ -619,7 +665,7 @@ final class LauncherView extends View {
     private int filaEn(float x, float y) {
         if (x > getWidth() - 72 * d) return -1;
         if (enLetras() && (y < listaArriba || y > listaAbajo())) return -1;
-        int i = (int) Math.floor((y - listaArriba + desp()) / filaAlto);
+        int i = enLetras() ? indiceEnY(y - listaArriba + desp()) : (int) Math.floor((y - listaArriba + desp()) / filaAlto);
         return (i >= 0 && i < filasQueCaben()) ? i : -1;
     }
 
@@ -834,6 +880,7 @@ final class LauncherView extends View {
     }
 
     private boolean lista(Canvas c, long ahora, float dt) {
+        calcGrupos();
         int n = filasQueCaben();
         boolean mueve = false;
         if (n == 0) {
@@ -869,7 +916,7 @@ final class LauncherView extends View {
 
         // Cursor dentado, detrás del renglón elegido
         AppEntry s = visibles.get(sel);
-        float objY = listaArriba + sel * filaAlto + filaAlto / 2f;
+        float objY = listaArriba + topFila(sel) + filaAlto / 2f;
         float objW = t.measureText(s.mayus) * 1.08f + SANGRIA[sel % 4] * d + (iconos ? 120 : 74) * d;
         if (cursorY.pos == 0) { cursorY.fija(objY); cursorAncho.fija(objW); }
         cursorY.objetivo = objY; cursorAncho.objetivo = objW;
@@ -893,7 +940,8 @@ final class LauncherView extends View {
             if (prog < 1f || (ahora - tEntrada) < duracionEntrada + (i - desde) * 45 + 50) mueve = true;
             if (tira) {
                 // En la tira cada renglón va pegado al desplazamiento, sin resorte propio
-                float cy0 = listaArriba + i * filaAlto + filaAlto / 2f - scroll;
+                float cy0 = listaArriba + topFila(i) + filaAlto / 2f - scroll;
+                if (primeroDelGrupo(i)) cabecera(c, a.letra, cy0 - filaAlto / 2f - sep() / 2f);
                 fila(c, a, i, cy0, prog, i == sel, 0, 1);
                 if (editaListado) marca(c, eligeCarpeta ? !elegidas.contains(a.clave) : clavesOcultas.contains(a.clave), cy0);
                 continue;
@@ -941,8 +989,21 @@ final class LauncherView extends View {
         return true;
     }
 
+    /** Letra del grupo, sobre su primer renglón. */
+    private void cabecera(Canvas c, char letra, float cy) {
+        t.setTextAlign(Paint.Align.LEFT);
+        float tam = t.getTextSize();
+        t.setTextSize(Math.min(26 * d, sep() * .85f));
+        t.setLetterSpacing(0);
+        t.setColor(skin.blanco); t.setAlpha(235);
+        c.drawText(String.valueOf(letra), 18 * d + desplLista() + 4 * d, cy + t.getTextSize() * .35f, t);
+        t.setAlpha(255);
+        t.setTextSize(tam);
+        t.setLetterSpacing(-.01f);
+    }
+
     private float centroFila(int i) {
-        if (enLetras()) return listaArriba + i * filaAlto + filaAlto / 2f - scroll;
+        if (enLetras()) return listaArriba + topFila(i) + filaAlto / 2f - scroll;
         Resorte r = i < visibles.size() ? filaY.get(visibles.get(i).clave) : null;
         return r != null ? r.pos : listaArriba + i * filaAlto + filaAlto / 2f;
     }

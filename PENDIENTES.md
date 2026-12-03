@@ -17,6 +17,7 @@
 8. ~~Pausa con Shizuku (`pm suspend`)~~ — descartado 24-nov (Kuoz).
 
 ## Hecho
+- v0.21.4: la lista completa lleva una cabecera con la letra sobre cada grupo (W, Y, Z…) y un respiro entre grupos, como Niagara; también en el grupo filtrado mientras el dedo está en la ola, así al soltar nada se mueve. **Sin probar en el teléfono.**
 - v0.21.3: la ola A–Z sigue al dedo en arco, como Niagara (cada letra se acerca al dedo según su cercanía vertical), con círculo con la letra pegado al dedo; 19 dp entre letras y centrada al 60 % de la altura (medido en capturas de Niagara). En la lista por letras los renglones se corren 30 dp a la derecha y 50 dp hacia abajo para quedar más cerca del pulgar. **Sin probar en el teléfono.**
 - v0.21.2: la ola A–Z más compacta (14.5 dp entre letras, letras de 12 dp, más pegada al borde y más abajo para el pulgar) y con un clic de vibración nítido por cada letra. Al soltar el dedo, las apps de la letra se quedan exactamente donde se veían y aparecen las demás alrededor (aunque sea una letra del final). **Sin probar en el teléfono.**
 - v0.21.1: la ola A–Z es más compacta (17 dp entre letras) y, mientras el dedo está en ella, la lista muestra solo las apps de la letra tocada; al soltar vuelve la lista completa parada en esa letra. **Sin probar en el teléfono.**
