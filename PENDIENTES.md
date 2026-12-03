@@ -1,9 +1,9 @@
 # Pendientes / ideas
 
-> ⏸ **PAUSADO por Kuoz (24-nov):** nada del launcher se toca por ahora, salvo lo que pida explícitamente. Widgets (1) esperaba decidir dónde viven.
+> ⏸ **PAUSADO por Kuoz (24-nov):** nada del launcher se toca por ahora, salvo lo que pida explícitamente (2-dic: pidió carpetas con apps al crear + widgets → v0.21).
 
 ## App
-1. **Widgets** en la pantalla de inicio (a futuro).
+1. Widgets: v0.21 trae la pantalla de widgets; pendiente decidir si los de carpeta se ven dentro de la carpeta (hoy van en su propia pantalla).
 2. Avisos bajo el nombre de la app (NotificationListener), como Niagara.
 3. **Inglés:** textos según el idioma del teléfono (hoy solo español).
 4. **Contador de aperturas** con el efecto del calendario (pospuesto).
@@ -17,6 +17,7 @@
 8. ~~Pausa con Shizuku (`pm suspend`)~~ — descartado 24-nov (Kuoz).
 
 ## Hecho
+- v0.21: al crear una carpeta, después del nombre sale la lista completa para marcar qué apps lleva (○ / ✓, botón CREAR). Pantalla de widgets a la izquierda del inicio (deslizar → desde el inicio; deslizar ← o «atrás» regresa): «+ WIDGET» abre un selector con los widgets instalados, ✕ quita uno. Cada carpeta tiene su propia pantalla de widgets (deslizar → estando en la carpeta, o Opciones › CARPETAS › carpeta › WIDGETS). **Sin probar en el teléfono.**
 - v0.20.4: mantener presionada una app → «ⓘ INFO DE LA APP» abre la info de Android (desinstalar, permisos). Pedido de Kuoz 24-nov para su hermana. **Sin probar en el teléfono.**
 - v0.20.3: el ícono lleva una F (de Flow) en lugar de la P de cuando la app se llamaba distinto.
 - v0.20.1: en Opciones › PAUSA las apps con pausa van en un desplegable (un renglón que se abre),

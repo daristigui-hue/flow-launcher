@@ -51,6 +51,8 @@ final class LauncherView extends View {
         void cambiarWallpaper();
         void aCarpeta(AppEntry a, String carpetaId);
         void nuevaCarpeta(AppEntry conApp);          // conApp puede ser null
+        void crearCarpeta(String nombre, List<String> claves);   // ya con las apps elegidas
+        void abrirWidgets(String destino);          // «inicio» o el id de una carpeta
         void sacarDeCarpeta(AppEntry a, String carpetaId);
         void reordenarCarpeta(String carpetaId, List<AppEntry> orden);
         void renombrarCarpeta(String carpetaId);
@@ -204,6 +206,9 @@ final class LauncherView extends View {
     /** Elegir el listado (Opciones › APPS EN EL LISTADO): la tira trae también las ocultas y
      *  tocar una la muestra u oculta en vez de abrirla. */
     private boolean editaListado;
+    private boolean eligeCarpeta;                       // el mismo selector, pero para llenar una carpeta nueva
+    private String eligeNombre = "";
+    private final Set<String> elegidas = new HashSet<>();
     private final Runnable largoItem = () -> {
         if (pulso >= 0 && pulso < visibles.size() && !editaListado) {
             largoHecho = true;
@@ -283,7 +288,27 @@ final class LauncherView extends View {
     private final Set<String> clavesOcultas = new HashSet<>();
     private List<AppEntry> completas = new ArrayList<>();   // todas, ocultas incluidas, en orden
 
-    private List<AppEntry> tira() { return editaListado ? completas : todas; }
+    private List<AppEntry> tira() { return editaListado && !eligeCarpeta ? completas : todas; }
+
+    /** Después de ponerle nombre a una carpeta nueva: lista completa para marcar las apps que lleva. */
+    void eligeApps(String nombre, AppEntry pre) {
+        if (letras.length() < 2) { oyente.crearCarpeta(nombre, new ArrayList<>()); return; }
+        eligeCarpeta = true; eligeNombre = nombre; elegidas.clear();
+        if (pre != null && pre.carpetaId == null) elegidas.add(pre.clave);
+        opciones = false; menuApp = null;
+        editaListado = true;
+        rehaceLetras();
+        pinta(String.valueOf(letras.charAt(1)), true);
+    }
+
+    private void saleEligeCarpeta(boolean crear) {
+        List<String> cl = new ArrayList<>();
+        if (crear) for (AppEntry a : todas) if (elegidas.contains(a.clave)) cl.add(a.clave);
+        String n = eligeNombre;
+        eligeCarpeta = false; elegidas.clear();
+        pinta(FAV, false);   // apaga editaListado
+        if (crear) oyente.crearCarpeta(n, cl);
+    }
 
     void setOcultas(List<AppEntry> l, List<AppEntry> completas) {
         ocultas = l;
@@ -424,7 +449,7 @@ final class LauncherView extends View {
             return true;
         }
         if (menuApp != null) { menuApp = null; invalidate(); return true; }
-        if (editaListado) { saleListado(); return true; }
+        if (editaListado) { if (eligeCarpeta) saleEligeCarpeta(false); else saleListado(); return true; }
         return false;
     }
 
@@ -434,7 +459,7 @@ final class LauncherView extends View {
 
     void filtrar(String q) {
         String plano = AppEntry.sinAcentos(q).toLowerCase().trim();
-        if (editaListado) { editaListado = false; rehaceLetras(); }
+        if (editaListado) { editaListado = false; eligeCarpeta = false; rehaceLetras(); }
         if (enLetras()) { cursorY.pos = 0; scroll = 0; }   // venía de la tira: otras coordenadas
         visibles.clear();
         for (AppEntry a : todas) {
@@ -518,7 +543,7 @@ final class LauncherView extends View {
     private void pinta(String nuevo, boolean conEntrada) {
         boolean eraLetras = enLetras();
         modo = nuevo;
-        if (editaListado && !enLetras()) { editaListado = false; rehaceLetras(); }
+        if (editaListado && !enLetras()) { editaListado = false; eligeCarpeta = false; rehaceLetras(); }
         filaY.clear();
         menuApp = null;
         visibles.clear();
@@ -853,7 +878,7 @@ final class LauncherView extends View {
                 // En la tira cada renglón va pegado al desplazamiento, sin resorte propio
                 float cy0 = listaArriba + i * filaAlto + filaAlto / 2f - scroll;
                 fila(c, a, i, cy0, prog, i == sel, 0, 1);
-                if (editaListado) marca(c, clavesOcultas.contains(a.clave), cy0);
+                if (editaListado) marca(c, eligeCarpeta ? !elegidas.contains(a.clave) : clavesOcultas.contains(a.clave), cy0);
                 continue;
             }
             // Cada renglón va a su lugar con resorte: al reordenar, los demás se hacen a un lado con rebote
@@ -911,9 +936,10 @@ final class LauncherView extends View {
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(24 * d); t.setLetterSpacing(0);
         float x = getWidth() - 96 * d;
         t.setColor(Color.BLACK); t.setAlpha(170);
-        c.drawText(oculta ? "⊘" : "✓", x + 2 * d, centro + 10 * d, t);
+        String g = oculta ? (eligeCarpeta ? "○" : "⊘") : "✓";
+        c.drawText(g, x + 2 * d, centro + 10 * d, t);
         t.setColor(oculta ? skin.hielo : skin.cian); t.setAlpha(oculta ? 150 : 255);
-        c.drawText(oculta ? "⊘" : "✓", x, centro + 8 * d, t);
+        c.drawText(g, x, centro + 8 * d, t);
         t.setAlpha(255); t.setTextAlign(Paint.Align.LEFT); t.setTextSize(tam); t.setLetterSpacing(esp);
     }
 
@@ -922,7 +948,8 @@ final class LauncherView extends View {
         float tam = t.getTextSize(), esp = t.getLetterSpacing();
         t.setTextAlign(Paint.Align.LEFT); t.setTextSize(12 * d); t.setLetterSpacing(.2f);
         t.setColor(skin.hielo); t.setAlpha(200);
-        c.drawText("TOCA PARA MOSTRAR U OCULTAR · " + ocultas.size() + " OCULTAS", 20 * d, listaArriba - 14 * d, t);
+        c.drawText(eligeCarpeta ? "APPS DE «" + eligeNombre.toUpperCase() + "» · " + elegidas.size() + " ELEGIDAS"
+                                : "TOCA PARA MOSTRAR U OCULTAR · " + ocultas.size() + " OCULTAS", 20 * d, listaArriba - 14 * d, t);
         t.setAlpha(255);
         float cx = (getWidth() - 72 * d) / 2f, y = listaAbajo() + 10 * d, an = 150 * d, al = 40 * d;
         float[] forma = {0, .1f, 1, 0, .97f, 1, .02f, .92f};
@@ -930,7 +957,7 @@ final class LauncherView extends View {
         poligono(c, cx - an / 2, y, an, al, forma, skin.fuerte);
         t.setTextAlign(Paint.Align.CENTER); t.setTextSize(18 * d); t.setLetterSpacing(.15f);
         t.setColor(skin.blanco);
-        c.drawText("LISTO ✓", cx, y + al / 2 + 6 * d, t);
+        c.drawText(eligeCarpeta ? "CREAR ✓" : "LISTO ✓", cx, y + al / 2 + 6 * d, t);
         t.setTextAlign(Paint.Align.LEFT); t.setTextSize(tam); t.setLetterSpacing(esp);
     }
 
@@ -995,7 +1022,7 @@ final class LauncherView extends View {
             t.setAlpha(255);
         }
         t.setColor(elegido && !levanta ? Color.BLACK : skin.blanco);
-        if (editaListado && !elegido && clavesOcultas.contains(a.clave)) t.setAlpha(110);
+        if (editaListado && !elegido && (eligeCarpeta ? !elegidas.contains(a.clave) : clavesOcultas.contains(a.clave))) t.setAlpha(eligeCarpeta ? 150 : 110);
         c.drawText(a.mayus, tx, ty, t);
         t.setAlpha(255);
         if (cp != null) {
@@ -1632,12 +1659,13 @@ final class LauncherView extends View {
                 eligiendo = false;
                 if (editaListado && !arrastre && pulso < 0 && y > listaAbajo() && x < getWidth() - 72 * d) {
                     performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                    saleListado();   // LISTO
+                    if (eligeCarpeta) saleEligeCarpeta(true); else saleListado();   // LISTO / CREAR
                     return true;
                 }
                 if (editaListado && pulso >= 0 && !arrastre && sel < visibles.size()) {
                     pulso = -1;
                     AppEntry a = visibles.get(sel);
+                    if (eligeCarpeta) { if (!elegidas.remove(a.clave)) elegidas.add(a.clave); invalidate(); return true; }
                     if (clavesOcultas.contains(a.clave)) oyente.mostrar(a.clave); else oyente.ocultar(a);
                     return true;
                 }
@@ -1657,6 +1685,9 @@ final class LauncherView extends View {
                 if (wallpaper && !arrastre && !desdeFila) tocaWallpaper(x, y);
                 if (BUSCA.equals(modo)) {
                     if (!arrastre) oyente.cerrarBusqueda();
+                } else if (!editaListado && arrastre && x - x0 > 90 * d && Math.abs(x - x0) > Math.abs(y - y0) * 1.5f
+                        && (FAV.equals(modo) || modo.startsWith(CARPETA))) {
+                    oyente.abrirWidgets(FAV.equals(modo) ? "inicio" : modo.substring(CARPETA.length()));   // → pantalla de widgets
                 } else if (y - y0 > 70 * d && Math.abs(y - y0) > Math.abs(x - x0)) {
                     oyente.abrirBusqueda();   // ↓ desde cualquier parte (también sobre una app)
                 } else if (y0 - y > 70 * d && Math.abs(y - y0) > Math.abs(x - x0)) {
@@ -1725,6 +1756,7 @@ final class LauncherView extends View {
             boolean inicio = c != null && clavesFav.contains(c.clave());
             l.add(new String[]{"EN INICIO", inicio ? "SÍ · TAMBIÉN EN FAVORITAS" : "NO · SOLO EN LA COLUMNA"});
             l.add(new String[]{"NOMBRE", (c != null ? c.nombre.toUpperCase() : "") + " ✎"});
+            l.add(new String[]{"WIDGETS", "AGREGAR / QUITAR ›"});
             l.add(new String[]{"BORRAR", opcConfirmaBorrar ? "¿SEGURO? TOCA OTRA VEZ" : "BORRAR CARPETA"});
             l.add(new String[]{"", "‹ REGRESAR"});
         }
@@ -1764,7 +1796,8 @@ final class LauncherView extends View {
         } else {
             if (i == 0) oyente.alternarCarpetaInicio(opcCarpeta);
             else if (i == 1) { opciones = false; oyente.renombrarCarpeta(opcCarpeta); }
-            else if (i == 2) {
+            else if (i == 2) { opciones = false; oyente.abrirWidgets(opcCarpeta); }
+            else if (i == 3) {
                 if (opcConfirmaBorrar) { oyente.borrarCarpeta(opcCarpeta); opcPagina = 1; opcConfirmaBorrar = false; }
                 else opcConfirmaBorrar = true;
             }

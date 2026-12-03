@@ -49,7 +49,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity implements LauncherView.Oyente {
+public class MainActivity extends Activity implements LauncherView.Oyente, PaginaWidgets.Oyente {
 
     // Favoritas de arranque (si están instaladas). Luego mandan las que el usuario fije.
     private static final String[] FAV_INICIALES = {
@@ -72,6 +72,15 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
     private final Set<String> pausadas = new HashSet<>();   // apps con pausa consciente
     private boolean pausaEnCamino;                          // ya se están leyendo los datos de una
     private List<Carpeta> carpetas = new ArrayList<>();
+
+    // Widgets: se guardan como «id|destino» (destino = «inicio» o el id de una carpeta)
+    private static final int REQ_BIND = 7001, REQ_CFG = 7002;
+    private android.appwidget.AppWidgetHost hostW;
+    private android.appwidget.AppWidgetManager mgrW;
+    private PaginaWidgets pagina;
+    private final List<String> widgets = new ArrayList<>();
+    private String destinoW = "inicio";
+    private int pendienteW = -1;
 
     // Campo para escribir el nombre de una carpeta (con velo oscuro detrás)
     interface AlTexto { void listo(String texto); }
@@ -172,11 +181,20 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
             return true;
         });
         raiz.addView(campo, lpCampo);
+        try {
+            hostW = new android.appwidget.AppWidgetHost(this, 1024);
+            mgrW = android.appwidget.AppWidgetManager.getInstance(this);
+            pagina = new PaginaWidgets(this, skin, hostW, mgrW, this);
+            raiz.addView(pagina, 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            String w = prefs.getString("widgets", "");
+            if (!w.isEmpty()) Collections.addAll(widgets, w.split("\n"));
+        } catch (Exception e) { pagina = null; }
         setContentView(raiz);
 
         raiz.setOnApplyWindowInsetsListener((v, ins) -> {
             Insets s = ins.getInsets(WindowInsets.Type.systemBars());
             vista.setInsets(s.top, s.bottom);
+            if (pagina != null) pagina.setInsets(s.top, s.bottom);
             lp.topMargin = s.top + (int) (40 * d);
             busca.setLayoutParams(lp);
             lpCampo.topMargin = s.top + (int) (120 * d);
@@ -194,6 +212,18 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
         launcherApps.registerCallback(cambiosDeApps, ui);
         cargarApps();
         mostrarErrorSiHay();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        try { if (hostW != null) hostW.startListening(); } catch (Exception ignorado) { }
+    }
+
+    @Override
+    protected void onStop() {
+        try { if (hostW != null) hostW.stopListening(); } catch (Exception ignorado) { }
+        super.onStop();
     }
 
     @Override
@@ -231,6 +261,7 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // Botón/gesto de inicio estando ya en el inicio → regresa a favoritas
+        if (pagina != null && pagina.getVisibility() == View.VISIBLE) pagina.cierra();
         vista.cerrarCapas();
         if (busca.getVisibility() == View.VISIBLE) cerrarBusqueda();
         else vista.irAFavoritas();
@@ -240,6 +271,10 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
     public void onBackPressed() {
         // Un launcher no se cierra con "atrás"
         if (campo.getVisibility() == View.VISIBLE) { cierraCampo(); return; }
+        if (pagina != null && pagina.getVisibility() == View.VISIBLE) {
+            if (pagina.enSelector()) pagina.alCerrar(); else pagina.cierra();
+            return;
+        }
         if (vista.cerrarCapas()) return;
         if (busca.getVisibility() == View.VISIBLE) cerrarBusqueda();
         else vista.irAFavoritas();
@@ -739,13 +774,112 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
 
     @Override
     public void nuevaCarpeta(final AppEntry conApp) {
-        pideTexto("", nombre -> {
-            Carpeta c = new Carpeta("c" + System.currentTimeMillis(), nombre);
-            if (conApp != null && conApp.carpetaId == null) c.claves.add(conApp.clave);
-            carpetas.add(c);
-            guardaCarpetas();
-            vista.aviso("▣ " + nombre.toUpperCase());
-        });
+        // Nombre primero; luego la lista completa para marcar qué apps lleva
+        pideTexto("", nombre -> vista.eligeApps(nombre, conApp));
+    }
+
+    @Override
+    public void crearCarpeta(String nombre, List<String> claves) {
+        Carpeta c = new Carpeta("c" + System.currentTimeMillis(), nombre);
+        for (String k : claves) if (!c.claves.contains(k)) c.claves.add(k);
+        carpetas.add(c);
+        guardaCarpetas();
+        vista.aviso("▣ " + nombre.toUpperCase() + " · " + c.claves.size() + " APPS");
+    }
+
+    // ───────────────────────── Widgets ─────────────────────────
+
+    private void guardaWidgets() {
+        prefs.edit().putString("widgets", android.text.TextUtils.join("\n", widgets)).apply();
+    }
+
+    private List<Integer> idsDe(String destino) {
+        List<Integer> l = new ArrayList<>();
+        for (String w : widgets) {
+            String[] p = w.split("\\|", 2);
+            if (p.length == 2 && p[1].equals(destino)) { try { l.add(Integer.parseInt(p[0])); } catch (Exception ignorado) { } }
+        }
+        return l;
+    }
+
+    private String nombreDestino(String destino) {
+        Carpeta c = "inicio".equals(destino) ? null : carpeta(destino);
+        return c != null ? c.nombre.toUpperCase() : "INICIO";
+    }
+
+    @Override
+    public void abrirWidgets(String destino) {
+        if (pagina == null) { vista.aviso("WIDGETS NO DISPONIBLES"); return; }
+        destinoW = destino;
+        pagina.mostrar(nombreDestino(destino), idsDe(destino));
+        pagina.abre();
+    }
+
+    @Override public void cerrarPagina() { if (pagina != null) pagina.cierra(); }
+
+    @Override
+    public void agregar() {
+        // PaginaWidgets lo llama con «+ WIDGET» (abre el selector) y con «‹ CANCELAR» (regresa a la lista)
+        if (pagina.enSelector()) { pagina.mostrar(nombreDestino(destinoW), idsDe(destinoW)); return; }
+        try {
+            pagina.selector(mgrW.getInstalledProviders());
+        } catch (Exception e) { vista.aviso("NO SE PUDO LEER LOS WIDGETS"); }
+    }
+
+    @Override
+    public void elegido(android.appwidget.AppWidgetProviderInfo p) {
+        try {
+            int id = hostW.allocateAppWidgetId();
+            if (mgrW.bindAppWidgetIdIfAllowed(id, p.provider)) { configurarOAgregar(id); return; }
+            pendienteW = id;
+            Intent i = new Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND);
+            i.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+            i.putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, p.provider);
+            startActivityForResult(i, REQ_BIND);
+        } catch (Exception e) {
+            vista.aviso("NO SE PUDO AGREGAR");
+            pagina.mostrar(nombreDestino(destinoW), idsDe(destinoW));
+        }
+    }
+
+    private void configurarOAgregar(int id) {
+        android.appwidget.AppWidgetProviderInfo info = mgrW.getAppWidgetInfo(id);
+        if (info != null && info.configure != null) {
+            pendienteW = id;
+            try { hostW.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CFG, null); return; }
+            catch (Exception ignorado) { }   // sin pantalla de ajustes: se agrega tal cual
+        }
+        widgetListo(id);
+    }
+
+    private void widgetListo(int id) {
+        pendienteW = -1;
+        widgets.add(id + "|" + destinoW);
+        guardaWidgets();
+        pagina.mostrar(nombreDestino(destinoW), idsDe(destinoW));
+    }
+
+    @Override
+    public void quitar(int id) {
+        try { hostW.deleteAppWidgetId(id); } catch (Exception ignorado) { }
+        widgets.remove(id + "|" + destinoW);
+        guardaWidgets();
+        pagina.mostrar(nombreDestino(destinoW), idsDe(destinoW));
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent datos) {
+        super.onActivityResult(req, res, datos);
+        if (req != REQ_BIND && req != REQ_CFG) return;
+        int id = pendienteW;
+        if (id < 0) return;
+        if (res == RESULT_OK) {
+            if (req == REQ_BIND) configurarOAgregar(id); else widgetListo(id);
+        } else {
+            try { hostW.deleteAppWidgetId(id); } catch (Exception ignorado) { }
+            pendienteW = -1;
+            if (pagina != null) pagina.mostrar(nombreDestino(destinoW), idsDe(destinoW));
+        }
     }
 
     @Override
@@ -781,6 +915,8 @@ public class MainActivity extends Activity implements LauncherView.Oyente {
         Carpeta c = carpeta(carpetaId);
         if (c == null) return;
         carpetas.remove(c);
+        for (int id : idsDe(c.id)) { try { hostW.deleteAppWidgetId(id); } catch (Exception ignorado) { } widgets.remove(id + "|" + c.id); }
+        guardaWidgets();
         List<AppEntry> favs = favoritas();
         for (int i = favs.size() - 1; i >= 0; i--) if (favs.get(i).clave.equals(c.clave())) favs.remove(i);
         guardaFavs(favs);
