@@ -482,7 +482,12 @@ final class LauncherView extends View {
 
     private float listaAbajo() { return getHeight() - insetAbajo - 60 * d; }
 
-    private float scrollMax() { return Math.max(0, visibles.size() * filaAlto - (listaAbajo() - listaArriba)); }
+    private float colchon;       // desplazamiento extra para que el grupo de la letra no se corra al soltar la ola
+    private boolean colchonPend;
+
+    private float scrollBase() { return Math.max(0, visibles.size() * filaAlto - (listaAbajo() - listaArriba)); }
+
+    private float scrollMax() { return scrollBase() + colchon; }
 
     private int indiceLetra(char l) {
         for (int i = 0; i < visibles.size(); i++) if (visibles.get(i).letra == l) return i;
@@ -564,6 +569,13 @@ final class LauncherView extends View {
         else { sel = Math.min(sel, Math.max(0, visibles.size() - 1)); invalidate(); }
         if (enLetras()) {
             geometria();
+            colchon = 0;
+            if (colchonPend) {
+                // Al soltar la ola: las apps de la letra se quedan EXACTAMENTE donde se veían; aunque sea
+                // una letra del final, la lista deja espacio para no jalarlas hacia abajo
+                colchon = Math.max(0, indiceLetra(nuevo.charAt(0)) * filaAlto - scrollBase());
+                colchonPend = false;
+            }
             irALetra(nuevo.charAt(0), false);
             letraVista = nuevo.charAt(0);
         } else if (eraLetras) cursorY.pos = 0;   // coordenadas de la tira ≠ de la lista: que no vuele
@@ -1183,7 +1195,7 @@ final class LauncherView extends View {
 
     // Columna compacta y recta a media pantalla, como Niagara: toda cabe bajo el pulgar.
     // (v0.5 la estiró a toda la altura en arco: con la A arriba y la Z abajo no se alcanzaba.)
-    private static final float PASO_OLA = 17f;   // dp entre letras
+    private static final float PASO_OLA = 14.5f;   // dp entre letras
 
     private float pasoOla() { return PASO_OLA * d; }
 
@@ -1195,13 +1207,13 @@ final class LauncherView extends View {
     private float yRel(int i) {
         int nl = letras.length();
         if (i < nl) return i * pasoOla();
-        return (nl - 1) * pasoOla() + 22 * d + (i - nl) * 26 * d;
+        return (nl - 1) * pasoOla() + 20 * d + (i - nl) * 24 * d;
     }
 
     private float altoOla() { return yRel(totalOla() - 1); }
 
     private float olaArriba() {
-        float centro = getHeight() * .56f;
+        float centro = getHeight() * .64f;   // más abajo: el pulgar de una mano llega
         // Se centra contando el ⚙ de abajo, para que no caiga encima de la última carpeta
         return Math.max(insetArriba + 170 * d, centro - (altoOla() + 44 * d) / 2);
     }
@@ -1213,13 +1225,13 @@ final class LauncherView extends View {
         float arriba = olaArriba();
         t.setTextAlign(Paint.Align.RIGHT);
         t.setLetterSpacing(0);
-        t.setTextSize(13 * d);
+        t.setTextSize(12 * d);
         int nl = letras.length();
         if (nCarpetasOla() > 0) {
             // Rayita que separa letras de carpetas
             p.setStyle(Paint.Style.FILL); p.setColor(skin.hielo); p.setAlpha(120);
-            float ys = arriba + (nl - 1) * pasoOla() + 12 * d;
-            c.drawRect(w - 26 * d, ys - 1 * d, w - 12 * d, ys + 1 * d, p);
+            float ys = arriba + (nl - 1) * pasoOla() + 10 * d;
+            c.drawRect(w - 22 * d, ys - 1 * d, w - 8 * d, ys + 1 * d, p);
             p.setAlpha(255);
         }
         for (int i = 0; i < totalOla(); i++) {
@@ -1228,9 +1240,9 @@ final class LauncherView extends View {
             if (i >= nl) {
                 // Carpeta: cuadrito ladeado con su inicial
                 Carpeta cp = carpetas.get(i - nl);
-                float lado = 18 * d;
+                float lado = 16 * d;
                 c.save();
-                c.translate(w - 14 * d - lado / 2 + olaX[i].pos, arriba + yRel(i));
+                c.translate(w - 10 * d - lado / 2 + olaX[i].pos, arriba + yRel(i));
                 c.scale(olaEscala[i].pos, olaEscala[i].pos);
                 c.rotate(-12);
                 poligono(c, -lado / 2, -lado / 2, lado, lado, new float[]{.12f, 0, 1, .08f, .88f, 1, 0, .9f},
@@ -1238,13 +1250,13 @@ final class LauncherView extends View {
                 t.setTextAlign(Paint.Align.CENTER); t.setTextSize(11 * d);
                 t.setColor(i == letraAct ? Color.BLACK : skin.blanco);
                 c.drawText(String.valueOf(cp.inicial()), 0, 4 * d, t);
-                t.setTextAlign(Paint.Align.RIGHT); t.setTextSize(13 * d);
+                t.setTextAlign(Paint.Align.RIGHT); t.setTextSize(12 * d);
                 c.restore();
                 continue;
             }
             String l = String.valueOf(letras.charAt(i));
             c.save();
-            c.translate(w - 14 * d + olaX[i].pos, arriba + yRel(i));
+            c.translate(w - 10 * d + olaX[i].pos, arriba + yRel(i));
             c.scale(olaEscala[i].pos, olaEscala[i].pos);
             c.rotate(-12);
             c.skew(-.18f, 0);
@@ -1853,7 +1865,7 @@ final class LauncherView extends View {
         }
         if (mejor != letraAct) {
             letraAct = mejor;
-            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            clicLetra();
             burbuja.pos = .3f; burbuja.vel = 0; burbuja.objetivo = 1;
             if (mejor >= letras.length()) {
                 filtroLetra = 0;
@@ -1867,12 +1879,26 @@ final class LauncherView extends View {
         invalidate();
     }
 
+    /** Un clic nítido por cada letra que pasa el dedo (más marcado que el CLOCK_TICK de antes). */
+    private void clicLetra() {
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) {
+                v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK));
+                return;
+            }
+        } catch (Exception e) { /* sin permiso o sin motor: cae al háptico normal */ }
+        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
     private void olaSuelta() {
         olaActiva = false;
         if (filtroLetra != 0) {
             // Al soltar vuelve la lista completa, parada en la letra elegida
             filtroLetra = 0;
+            colchonPend = true;
             if (enLetras()) pinta(modo, false);
+            colchonPend = false;
         }
         burbuja.objetivo = 0;
         for (int i = 0; i < totalOla(); i++) { olaEscala[i].objetivo = 1; olaX[i].objetivo = 0; }
