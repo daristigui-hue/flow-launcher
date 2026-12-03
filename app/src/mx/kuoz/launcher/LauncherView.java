@@ -137,7 +137,7 @@ final class LauncherView extends View {
     private boolean olaActiva;
     private char filtroLetra;   // mientras el dedo está en la ola: solo las apps de esa letra (0 = todas)
     private int letraAct = -1;
-    private float dedoY;
+    private float dedoY, dedoX;
     private final Resorte burbuja = new Resorte(420, .4f), letraFondo = new Resorte(300, .45f);
 
     // Corte diagonal al abrir app
@@ -480,6 +480,9 @@ final class LauncherView extends View {
 
     private float desp() { return enLetras() ? scroll : 0; }
 
+    /** En la tira los renglones se corren a la derecha: más cerca del pulgar en un teléfono grande. */
+    private float desplLista() { return enLetras() ? 30 * d : 0; }
+
     private float listaAbajo() { return getHeight() - insetAbajo - 60 * d; }
 
     private float colchon;       // desplazamiento extra para que el grupo de la letra no se corra al soltar la ola
@@ -594,7 +597,8 @@ final class LauncherView extends View {
         int n = Math.max(1, visibles.size());
         filaAlto = Math.max(44 * d, Math.min(64 * d, (abajo - arriba) / n));
         listaArriba = arriba;
-        if (enLetras()) filaAlto = Math.max(44 * d, Math.min(56 * d, (abajo - arriba) / Math.min(n, 7)));
+        if (enLetras()) listaArriba = arriba + 50 * d;   // y más abajo, hacia la ola
+        if (enLetras()) filaAlto = Math.max(44 * d, Math.min(56 * d, (abajo - listaArriba) / Math.min(n, 7)));
         else if (!BUSCA.equals(modo)) {
             // Centrada en el espacio libre: con pocas apps (una letra) queda a media pantalla,
             // al alcance del pulgar, no pegada a la hora (v0.4)
@@ -872,7 +876,7 @@ final class LauncherView extends View {
         mueve |= cursorY.paso(dt, .5f);
         mueve |= cursorAncho.paso(dt, .5f);
         if (ahora - tDentado > 140) { nuevoDentado(); tDentado = ahora; }
-        float cx = 4 * d, cw = cursorAncho.pos, ch = Math.min(70 * d, filaAlto + 6 * d), cy = cursorY.pos - desp() - ch / 2f;
+        float cx = 4 * d + desplLista(), cw = cursorAncho.pos, ch = Math.min(70 * d, filaAlto + 6 * d), cy = cursorY.pos - desp() - ch / 2f;
         float ent0 = progresoEntrada(sel - desde, ahora);
         if (ent0 > .2f && levantada < 0) {
             c.save();
@@ -978,7 +982,7 @@ final class LauncherView extends View {
     private void fila(Canvas c, AppEntry a, int i, float centro, float prog, boolean elegido, float giroExtra, float escala) {
         boolean levanta = escala > 1.001f;
         c.save();
-        c.translate(18 * d + SANGRIA[i % 4] * d + (1 - prog) * -1.15f * getWidth() + (elegido ? 10 * d : 0), centro);
+        c.translate(18 * d + desplLista() + SANGRIA[i % 4] * d + (1 - prog) * -1.15f * getWidth() + (elegido ? 10 * d : 0), centro);
         c.rotate(ROT[i % 4] + giroExtra);
         c.skew((1 - prog) * -.58f, 0);
         if (elegido) c.scale(1.06f * escala, 1.06f * escala);
@@ -1195,7 +1199,7 @@ final class LauncherView extends View {
 
     // Columna compacta y recta a media pantalla, como Niagara: toda cabe bajo el pulgar.
     // (v0.5 la estiró a toda la altura en arco: con la A arriba y la Z abajo no se alcanzaba.)
-    private static final float PASO_OLA = 14.5f;   // dp entre letras
+    private static final float PASO_OLA = 19f;   // dp entre letras
 
     private float pasoOla() { return PASO_OLA * d; }
 
@@ -1207,13 +1211,13 @@ final class LauncherView extends View {
     private float yRel(int i) {
         int nl = letras.length();
         if (i < nl) return i * pasoOla();
-        return (nl - 1) * pasoOla() + 20 * d + (i - nl) * 24 * d;
+        return (nl - 1) * pasoOla() + 22 * d + (i - nl) * 26 * d;
     }
 
     private float altoOla() { return yRel(totalOla() - 1); }
 
     private float olaArriba() {
-        float centro = getHeight() * .64f;   // más abajo: el pulgar de una mano llega
+        float centro = getHeight() * .60f;   // como Niagara (medido en sus capturas)
         // Se centra contando el ⚙ de abajo, para que no caiga encima de la última carpeta
         return Math.max(insetArriba + 170 * d, centro - (altoOla() + 44 * d) / 2);
     }
@@ -1230,7 +1234,7 @@ final class LauncherView extends View {
         if (nCarpetasOla() > 0) {
             // Rayita que separa letras de carpetas
             p.setStyle(Paint.Style.FILL); p.setColor(skin.hielo); p.setAlpha(120);
-            float ys = arriba + (nl - 1) * pasoOla() + 10 * d;
+            float ys = arriba + (nl - 1) * pasoOla() + 11 * d;
             c.drawRect(w - 22 * d, ys - 1 * d, w - 8 * d, ys + 1 * d, p);
             p.setAlpha(255);
         }
@@ -1276,18 +1280,18 @@ final class LauncherView extends View {
 
         mueve |= burbuja.paso(dt, .002f);
         if (burbuja.pos > .02f && letraAct >= 0) {
-            float lado = 96 * d, e = burbuja.pos;
+            float lado = 72 * d, e = burbuja.pos;
             c.save();
-            c.translate(w - 150 * d - lado / 2, dedoY);
+            c.translate(Math.max(lado, w - 10 * d + olaX[letraAct].pos - 58 * d), dedoY);
             c.rotate(-30 + 22 * Math.min(1, e));
             c.scale(e, e);
             poligono(c, -lado / 2, -lado / 2, lado, lado, new float[]{.14f, 0, 1, .1f, .86f, 1, 0, .86f}, skin.fuerte);
             t.setTextAlign(Paint.Align.CENTER);
-            t.setTextSize(54 * d);
+            t.setTextSize(40 * d);
             String l = letraAct < letras.length() ? String.valueOf(letras.charAt(letraAct))
                     : letraAct - letras.length() < carpetas.size() ? String.valueOf(carpetas.get(letraAct - letras.length()).inicial()) : "";
-            t.setColor(Color.BLACK); c.drawText(l, 4 * d, 22 * d, t);
-            t.setColor(skin.blanco); c.drawText(l, 0, 18 * d, t);
+            t.setColor(Color.BLACK); c.drawText(l, 3 * d, 17 * d, t);
+            t.setColor(skin.blanco); c.drawText(l, 0, 14 * d, t);
             c.restore();
         }
         return mueve;
@@ -1576,7 +1580,7 @@ final class LauncherView extends View {
                 if (x > getWidth() - 72 * d && y > olaArriba() - 24 * d && y < olaAbajo() + 24 * d) {
                     olaActiva = true;
                     getParent().requestDisallowInterceptTouchEvent(true);
-                    olaMueve(y);
+                    olaMueve(x, y);
                     return true;
                 }
                 int i = filaEn(x, y);
@@ -1595,7 +1599,7 @@ final class LauncherView extends View {
 
             case MotionEvent.ACTION_MOVE:
                 if (engranajeToque) return true;
-                if (olaActiva) { olaMueve(y); return true; }
+                if (olaActiva) { olaMueve(x, y); return true; }
                 if (levantada >= 0) { mueveLevantada(y); return true; }
                 if (Math.abs(y - y0) > 12 * d || Math.abs(x - x0) > 12 * d) {
                     if (!arrastre) { ui.removeCallbacks(largoItem); ui.removeCallbacks(largoVacio); }
@@ -1850,17 +1854,22 @@ final class LauncherView extends View {
         invalidate();
     }
 
-    private void olaMueve(float y) {
-        dedoY = y;
+    private void olaMueve(float x, float y) {
+        dedoY = y; dedoX = x;
+        // Arco como Niagara: cada letra se acerca al dedo según lo cerca que esté en vertical
+        // (campana ancha), así el pulgar no tiene que ir a buscar una columna pegada al borde
+        float jalon = Math.max(0, (getWidth() - 10 * d) - (x + 38 * d));
+        float sigmaArco = 150 * d;
         float arriba = olaArriba();
-        float sigma = 48 * d;
+        float sigma = 40 * d;
         int mejor = 0; float dmin = Float.MAX_VALUE;
         for (int i = 0; i < totalOla(); i++) {
             float dist = Math.abs(y - (arriba + yRel(i)));
             // Campana: las letras cerca del dedo se inflan y salen hacia la izquierda
             float g = (float) Math.exp(-(dist * dist) / (2 * sigma * sigma));
-            olaEscala[i].objetivo = 1 + 1.9f * g;
-            olaX[i].objetivo = -62 * d * g;
+            float ga = (float) Math.exp(-(dist * dist) / (2 * sigmaArco * sigmaArco));
+            olaEscala[i].objetivo = 1 + .9f * g;
+            olaX[i].objetivo = -Math.max(30 * d * g, jalon * ga);
             if (dist < dmin) { dmin = dist; mejor = i; }
         }
         if (mejor != letraAct) {
