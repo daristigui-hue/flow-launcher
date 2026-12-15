@@ -23,6 +23,7 @@ bloques ladeados y cinco skins.
   Antes de abrirla salen unas nubes con cuántas veces la abriste hoy, cuánto tiempo llevas, cómo vas
   contra ayer y contra tu promedio, y un remate según el tipo de app (redes, juegos, trabajo…).
   Luego eliges *MEJOR NO* o *ABRIR*. Dura 6, 10 (de fábrica) o 15 s, o crece con cada apertura del día.
+- **Widget «Favoritas de Flow»**: tus favoritas con el mismo diseño, para ponerlas en otro launcher (mantén presionado el inicio › Widgets › Flow). Estíralo hacia abajo para ver más.
 - Sin internet ni anuncios. Pesa ~70 KB. El único permiso especial es opcional (ver abajo).
 
 ## Instalar

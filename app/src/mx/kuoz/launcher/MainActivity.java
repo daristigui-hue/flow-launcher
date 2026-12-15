@@ -190,6 +190,7 @@ public class MainActivity extends Activity implements LauncherView.Oyente, Pagin
             if (!w.isEmpty()) Collections.addAll(widgets, w.split("\n"));
         } catch (Exception e) { pagina = null; }
         setContentView(raiz);
+        leeFav(getIntent());   // arranque en frío desde el widget; espera a que carguen las apps
 
         raiz.setOnApplyWindowInsetsListener((v, ins) -> {
             Insets s = ins.getInsets(WindowInsets.Type.systemBars());
@@ -258,8 +259,48 @@ public class MainActivity extends Activity implements LauncherView.Oyente, Pagin
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        // El widget de favoritas (en otro launcher) se pone al día cada vez que sales de Flow
+        fondo.execute(() -> WidgetFavoritas.refresca(getApplicationContext()));
+    }
+
+    // ───────────────────────── Órdenes del widget de favoritas ─────────────────────────
+
+    private String ordenFav;   // «c:<id>» abrir carpeta · «a:<clave>» abrir app (con su pausa)
+
+    private void leeFav(Intent in) {
+        if (in == null) return;
+        String c = in.getStringExtra("w_carpeta"), a = in.getStringExtra("w_clave");
+        if (c != null) ordenFav = "c:" + c;
+        else if (a != null) ordenFav = "a:" + a;
+        else return;
+        in.removeExtra("w_carpeta");
+        in.removeExtra("w_clave");
+        atiendeFav();
+    }
+
+    /** Si las apps aún no cargaron se queda pendiente y publicaApps() lo vuelve a intentar. */
+    private void atiendeFav() {
+        if (ordenFav == null || todas.isEmpty()) return;
+        String p = ordenFav;
+        ordenFav = null;
+        if (p.startsWith("c:")) { vista.abreCarpeta(p.substring(2)); return; }
+        String clave = p.substring(2);
+        for (AppEntry a : mostradas) if (a.clave.equals(clave)) { abrir(a); return; }
+    }
+
+    @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // Toque en el widget de favoritas (otra app con pausa, o una carpeta)
+        if (intent.hasExtra("w_clave") || intent.hasExtra("w_carpeta")) {
+            if (pagina != null && pagina.getVisibility() == View.VISIBLE) pagina.cierra();
+            vista.cerrarCapas();
+            if (busca.getVisibility() == View.VISIBLE) cerrarBusqueda();
+            leeFav(intent);
+            return;
+        }
         // Botón/gesto de inicio estando ya en el inicio → regresa a favoritas
         if (pagina != null && pagina.getVisibility() == View.VISIBLE) pagina.cierra();
         vista.cerrarCapas();
@@ -337,6 +378,7 @@ public class MainActivity extends Activity implements LauncherView.Oyente, Pagin
         vista.setPausadas(conPausa);
         vista.setApps(mostradas, favoritas());
         vista.setUsadas(masUsadas());
+        atiendeFav();
     }
 
     // ───────────────────────── Más usadas ─────────────────────────

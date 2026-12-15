@@ -456,6 +456,9 @@ final class LauncherView extends View {
 
     void irAFavoritas() { if (!FAV.equals(modo)) pinta(FAV, true); }
 
+    /** Lo pide el widget de favoritas: abrir esa carpeta como si se hubiera tocado su renglón. */
+    void abreCarpeta(String id) { pinta(CARPETA + id, true); }
+
     boolean enFavoritas() { return FAV.equals(modo); }
 
     void filtrar(String q) {

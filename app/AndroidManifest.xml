@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="mx.kuoz.launcher"
-    android:versionCode="31"
-    android:versionName="0.21.4">
+    android:versionCode="32"
+    android:versionName="0.22">
 
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
 
@@ -48,5 +48,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Widget con las favoritas de Flow, para ponerlo en otro launcher -->
+        <receiver android:name=".WidgetFavoritas" android:exported="true" android:label="Favoritas de Flow">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_favoritas" />
+        </receiver>
     </application>
 </manifest>
